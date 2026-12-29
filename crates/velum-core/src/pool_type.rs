@@ -1,10 +1,13 @@
 use crate::intent_lock::verify_intent_lock;
 use crate::types::{
-    SettledIntentOutput, ShieldedPoolState, SwapIntent, VelumCircuitError,
+    LiquidityIntent, SettledIntentOutput, ShieldedPoolState, SwapIntent, VelumCircuitError,
 };
 
 const BPS_DENOMINATOR: u128 = 10_000;
+/// Likuiditas minimum yang dikunci permanen pada deposit pertama untuk mencegah inflasi share
+pub const MINIMUM_LIQUIDITY: u128 = 1_000;
 
+/// Rincian pembagian fee transaksi (70% LP, 20% Solver/Forger, 10% Treasury)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FeeDistribution {
     pub lp_compounded: u128,
@@ -24,6 +27,21 @@ pub fn compute_fee_split(total_fee: u128) -> FeeDistribution {
     }
 }
 
+/// Akar kuadrat bilangan bulat deterministik (Metode Newton) untuk sirkuit Triton VM
+pub fn integer_sqrt(value: u128) -> u128 {
+    if value == 0 {
+        return 0;
+    }
+    let mut z = (value + 1) / 2;
+    let mut y = value;
+    while z < y {
+        y = z;
+        z = (value / z + z) / 2;
+    }
+    y
+}
+
+/// Simulasi Velum Pool Type Script pada Triton VM (TASM) untuk Batch Swap.
 pub fn verify_pool_batch_transition(
     old_state: &ShieldedPoolState,
     new_state: &ShieldedPoolState,
@@ -68,7 +86,10 @@ pub fn verify_pool_batch_transition(
         return Err(VelumCircuitError::ConstantProductInvariantViolated);
     }
 
-    if new_state.reserve_x != expected_new_x || new_state.reserve_y != expected_new_y {
+    if new_state.reserve_x != expected_new_x
+        || new_state.reserve_y != expected_new_y
+        || new_state.total_lp_shares != old_state.total_lp_shares
+    {
         return Err(VelumCircuitError::ConstantProductInvariantViolated);
     }
 
@@ -83,4 +104,112 @@ pub fn verify_pool_batch_transition(
     }
 
     Ok(fee_split)
+}
+
+/// Verifikasi penambahan likuiditas privat (Add Liquidity) dan pencetakan LP shares
+pub fn verify_add_liquidity(
+    old_state: &ShieldedPoolState,
+    new_state: &ShieldedPoolState,
+    deposit: &LiquidityIntent,
+    current_block: u64,
+) -> Result<u128, VelumCircuitError> {
+    if current_block > deposit.expiry_block {
+        return Err(VelumCircuitError::IntentExpired {
+            current_block,
+            expiry_block: deposit.expiry_block,
+        });
+    }
+
+    if deposit.amount_x == 0 || deposit.amount_y == 0 {
+        return Err(VelumCircuitError::InsufficientLiquidityOrZeroInput);
+    }
+
+    let (expected_minted_user_shares, expected_total_shares) = if old_state.total_lp_shares == 0 {
+        // Inisialisasi kolam pertama kali: sqrt(x * y) - MINIMUM_LIQUIDITY
+        let product = deposit
+            .amount_x
+            .checked_mul(deposit.amount_y)
+            .ok_or(VelumCircuitError::InvalidLpShareAmount)?;
+        let root = integer_sqrt(product);
+        if root <= MINIMUM_LIQUIDITY {
+            return Err(VelumCircuitError::InsufficientLiquidityOrZeroInput);
+        }
+        (root - MINIMUM_LIQUIDITY, root)
+    } else {
+        // Deposit lanjutan wajib menjaga rasio proporsional: amount_x * Y == amount_y * X
+        let lhs = deposit
+            .amount_x
+            .checked_mul(old_state.reserve_y)
+            .ok_or(VelumCircuitError::UnbalancedLiquidityRatio)?;
+        let rhs = deposit
+            .amount_y
+            .checked_mul(old_state.reserve_x)
+            .ok_or(VelumCircuitError::UnbalancedLiquidityRatio)?;
+
+        if lhs != rhs {
+            return Err(VelumCircuitError::UnbalancedLiquidityRatio);
+        }
+
+        let minted = (deposit.amount_x * old_state.total_lp_shares) / old_state.reserve_x;
+        if minted == 0 {
+            return Err(VelumCircuitError::InvalidLpShareAmount);
+        }
+        (minted, old_state.total_lp_shares + minted)
+    };
+
+    if deposit.lp_shares != expected_minted_user_shares {
+        return Err(VelumCircuitError::InvalidLpShareAmount);
+    }
+
+    if new_state.reserve_x != old_state.reserve_x + deposit.amount_x
+        || new_state.reserve_y != old_state.reserve_y + deposit.amount_y
+        || new_state.total_lp_shares != expected_total_shares
+    {
+        return Err(VelumCircuitError::ConstantProductInvariantViolated);
+    }
+
+    Ok(expected_minted_user_shares)
+}
+
+/// Verifikasi penarikan likuiditas privat (Remove Liquidity) dan pembakaran LP shares
+pub fn verify_remove_liquidity(
+    old_state: &ShieldedPoolState,
+    new_state: &ShieldedPoolState,
+    withdraw: &LiquidityIntent,
+    current_block: u64,
+) -> Result<(u128, u128), VelumCircuitError> {
+    if current_block > withdraw.expiry_block {
+        return Err(VelumCircuitError::IntentExpired {
+            current_block,
+            expiry_block: withdraw.expiry_block,
+        });
+    }
+
+    if withdraw.lp_shares == 0
+        || old_state.total_lp_shares == 0
+        || withdraw.lp_shares >= old_state.total_lp_shares
+    {
+        return Err(VelumCircuitError::InvalidLpShareAmount);
+    }
+
+    // Hitung bagian aset X dan Y yang berhak ditarik secara proporsional
+    let expected_out_x = (withdraw.lp_shares * old_state.reserve_x) / old_state.total_lp_shares;
+    let expected_out_y = (withdraw.lp_shares * old_state.reserve_y) / old_state.total_lp_shares;
+
+    if expected_out_x == 0 || expected_out_y == 0 {
+        return Err(VelumCircuitError::InsufficientLiquidityOrZeroInput);
+    }
+
+    if withdraw.amount_x != expected_out_x || withdraw.amount_y != expected_out_y {
+        return Err(VelumCircuitError::UnbalancedLiquidityRatio);
+    }
+
+    if new_state.reserve_x != old_state.reserve_x - expected_out_x
+        || new_state.reserve_y != old_state.reserve_y - expected_out_y
+        || new_state.total_lp_shares != old_state.total_lp_shares - withdraw.lp_shares
+    {
+        return Err(VelumCircuitError::ConstantProductInvariantViolated);
+    }
+
+    Ok((expected_out_x, expected_out_y))
 }
