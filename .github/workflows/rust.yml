@@ -24,3 +24,6 @@ jobs:
 
       - name: Run circuit unit tests
         run: cargo test --workspace --verbose
+
+      - name: Run batch settlement benchmarks
+        run: cargo bench --workspace
