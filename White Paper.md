@@ -2,7 +2,7 @@
 
 **Complete Protocol White Paper • Version 1.0 • December 2026**
 
-> **A native, intent-based Automated Market Maker built on Neptune Cash that eliminates Maximal Extractable Value (MEV), shields liquidity pool reserves via recursive zk-STARK proofs, anchors ecosystem stability through `zUSD`, and delivers frictionless mobile light-wallet execution through the Mutator Infrastructure Program (`$MRT`).**
+> **A native, intent-based Automated Market Maker built on Neptune Cash that eliminates Maximal Extractable Value (MEV), shields liquidity pool reserves via recursive zk-STARK proofs, anchors ecosystem stability through `zUSD`, and delivers frictionless mobile light-wallet execution through the Mutator Infrastructure Program (`$MTR`).**
 
 ---
 
@@ -189,42 +189,42 @@ fn verify_batch_swap(
 
 ## Section 04 | Tokenomics & Swap Fee Architecture
 
-Velum is engineered to reinforce—never cannibalize—the native monetary utility of **Neptune Cash (`$NPT`)** and the ecosystem coordination utility of **The Mutator (`$MRT`)**. Rather than launching a redundant inflationary farm token, Velum uses a dual-asset utility structure anchored by real protocol fee revenue.
+Velum is engineered to reinforce—never cannibalize—the native monetary utility of **Neptune Cash (`$NPT`)** and the ecosystem coordination utility of **The Mutator (`$MTR`)**. Rather than launching a redundant inflationary farm token, Velum uses a dual-asset utility structure anchored by real protocol fee revenue.
 
 ### 4.1 Asset Roles Within Velum
 
 * **Neptune Cash (`$NPT`) — Base Settlement & Layer-1 Gas:** Used exclusively for Layer-1 block inclusion fees, miner rewards, and primary collateral backing for `zUSD` vaults [[10]](#ref-10).
-* **The Mutator (`$MRT`) — Infrastructure Staking, Fee Rebates & Governance:** Capped at `42,000,000` coins, `$MRT` serves as the operational fuel for Velum's off-chain execution layer. ZK-Solvers and Delegated Provers stake `$MRT` as slashing collateral to guarantee honest batch settlement, while traders holding or staking `$MRT` receive tiered swap fee discounts and priority batch routing.
+* **The Mutator (`$MTR`) — Infrastructure Staking, Fee Rebates & Governance:** Capped at `42,000,000` coins, `$MTR` serves as the operational fuel for Velum's off-chain execution layer. ZK-Solvers and Delegated Provers stake `$MTR` as slashing collateral to guarantee honest batch settlement, while traders holding or staking `$MTR` receive tiered swap fee discounts and priority batch routing.
 * **Velum LP Shares (Shielded UTXO Receipts):** Liquidity providers receive encrypted UTXO ownership commitments representing their proportional share of pool reserves and accumulated swap fees, transferable or redeemable privately without revealing wallet balances.
 
 ### 4.2 Dynamic Swap Fee Tiers & Revenue Allocation
 
-Velum applies a **`0.30%` (`30 bps`)** standard swap fee on volatile pairs (e.g., `NPT/zUSD`, `MRT/NPT`) and a **`0.05%` (`5 bps`)** fee on stable-to-stable pairs. Every collected swap fee is deterministically split inside the Triton VM batch settlement circuit:
+Velum applies a **`0.30%` (`30 bps`)** standard swap fee on volatile pairs (e.g., `NPT/zUSD`, `MTR/NPT`) and a **`0.05%` (`5 bps`)** fee on stable-to-stable pairs. Every collected swap fee is deterministically split inside the Triton VM batch settlement circuit:
 
 | Fee Recipient | Share (%) | Effective Rate (30 bps) | Economic Purpose & Alignment |
 | :--- | :---: | :---: | :--- |
 | **Liquidity Providers (LPs)** | `70.0%` | `21.0 bps` (`0.210%`) | Compounds directly into shielded pool reserves to reward capital depth and offset impermanent loss. |
 | **ZK-Solvers & Triton Forgers** | `20.0%` | `6.0 bps` (`0.060%`) | Pays for off-chain batch matching and heavy zk-STARK proof generation on Triton VM. |
-| **Velum Protocol Treasury & Burn** | `10.0%` | `3.0 bps` (`0.030%`) | `5%` funds open-source security audits/grants; `5%` buys back and permanently burns `$MRT`. |
+| **Velum Protocol Treasury & Burn** | `10.0%` | `3.0 bps` (`0.030%`) | `5%` funds open-source security audits/grants; `5%` buys back and permanently burns `$MTR`. |
 
 ---
 
 ## Section 05 | Mobile Light-Wallet Infrastructure & Mutator Integration
 
-A critical engineering challenge on Neptune Cash is client-side resource intensity: scanning a Mutator Set blockchain requires a full node running with `--utxo-index`, and generating a recursive zk-STARK proof locally demands substantial RAM and CPU power—exceeding the hardware limits of standard smartphones. To make Velum accessible via mobile light wallets without compromising self-custody, Velum integrates natively with the **Mutator Infrastructure Program (`$MRT`)**.
+A critical engineering challenge on Neptune Cash is client-side resource intensity: scanning a Mutator Set blockchain requires a full node running with `--utxo-index`, and generating a recursive zk-STARK proof locally demands substantial RAM and CPU power—exceeding the hardware limits of standard smartphones. To make Velum accessible via mobile light wallets without compromising self-custody, Velum integrates natively with the **Mutator Infrastructure Program (`$MTR`)**.
 
 ### 5.1 Integration with the Mutator Infrastructure Program
 
 | Infrastructure Role | Technical Function in Velum | Privacy Guarantee & Incentive |
 | :--- | :--- | :--- |
-| **Mutator Sentinels**<br>*(Public `--utxo-index` RPC Nodes)* | Maintain synchronized `neptune-core` nodes with `--utxo-index` enabled behind TLS/HTTPS proxies. Serve encrypted Mutator Set membership proofs and pool state commitments to mobile light wallets. | **Zero-Knowledge Viewing:** Wallets query membership updates using randomized filters without revealing spending keys. Paid via `$MRT` micro-vouchers and swap fee rebates. |
-| **Triton Forgers**<br>*(Delegated Prover Workers & ZK-Solvers)* | Operate high-RAM Rust/Triton VM worker clusters. Receive unsigned `ProofCollection` intents from mobile wallets, match Velum batches, and compute the heavy recursive `SingleProof` zk-STARKs. | **Non-Custodial Delegation:** Forgers cannot alter recipient addresses or steal funds because spending authorization remains locked by the user's local signature. Earn `20%` of Velum swap fees + `$MRT`. |
+| **Mutator Sentinels**<br>*(Public `--utxo-index` RPC Nodes)* | Maintain synchronized `neptune-core` nodes with `--utxo-index` enabled behind TLS/HTTPS proxies. Serve encrypted Mutator Set membership proofs and pool state commitments to mobile light wallets. | **Zero-Knowledge Viewing:** Wallets query membership updates using randomized filters without revealing spending keys. Paid via `$MTR` micro-vouchers and swap fee rebates. |
+| **Triton Forgers**<br>*(Delegated Prover Workers & ZK-Solvers)* | Operate high-RAM Rust/Triton VM worker clusters. Receive unsigned `ProofCollection` intents from mobile wallets, match Velum batches, and compute the heavy recursive `SingleProof` zk-STARKs. | **Non-Custodial Delegation:** Forgers cannot alter recipient addresses or steal funds because spending authorization remains locked by the user's local signature. Earn `20%` of Velum swap fees + `$MTR`. |
 
 ### 5.2 End-to-End Mobile Light-Wallet Swap Workflow
 
 1. **Step 1 — Encrypted State Sync (Mutator Sentinel):** The mobile wallet connects to an incentivized Mutator Sentinel RPC node to fetch the latest Mutator Set accumulator root and verify that the user's input UTXO is unspent.
 2. **Step 2 — Lightweight Local Intent Signing (Mobile Device):** Using minimal RAM (`<150 MB`), the mobile wallet constructs a swap Intent (input UTXO, minimum `zUSD`/`NPT` output, and fee allocation) and signs the authorization locally. Private spending keys never leave the phone.
-3. **Step 3 — Blind Prepaid Voucher Attachment:** To prevent IP or account correlation when paying for RPC and proving bandwidth, the wallet attaches a cryptographic **Blind Prepaid Voucher** denominated in `$MRT`.
+3. **Step 3 — Blind Prepaid Voucher Attachment:** To prevent IP or account correlation when paying for RPC and proving bandwidth, the wallet attaches a cryptographic **Blind Prepaid Voucher** denominated in `$MTR`.
 4. **Step 4 — Batch Matching & STARK Forging (Triton Forger):** The signed `ProofCollection` is routed to a Triton Forger node, which matches the intent inside Velum's dark-pool batch, computes the Shielded Constant Product clearing price, and generates the post-quantum zk-STARK proof in `5–30 seconds`.
 5. **Step 5 — Layer-1 Settlement & Instant Chaining:** The Forger broadcasts the aggregated `SingleProof` transaction to Neptune Cash. The mobile wallet immediately recognizes the soft-confirmed output UTXO via **Transaction Chaining** [[10]](#ref-10) and updates the user's shielded balance.
 
@@ -237,9 +237,9 @@ Velum follows a phased, security-first engineering roadmap aligned with Neptune 
 | Phase & Timeline | Milestone Title | Key Deliverables & Technical Objectives |
 | :--- | :--- | :--- |
 | **Phase 1**<br>*Q1 – Q2 2027* | **Triton VM Circuits & Local Testnet** | • Implement Velum Pool Type Script and Intent Lock Script in TASM.<br>• Benchmark `SingleProof` batch proving latency on Triton VM for `10`, `50`, and `100` concurrent swaps.<br>• Deploy closed testnet with single-node ZK-Solver. |
-| **Phase 2**<br>*Q3 2027* | **Mutator Infrastructure & Light-Wallet SDK** | • Integrate Velum RPC queries into Mutator Sentinels (`--utxo-index` nodes).<br>• Launch Blind Prepaid Voucher (`$MRT`) payment channel for delegated proving.<br>• Release mobile light-wallet SDK (Android/iOS) supporting `<150 MB` RAM intent signing. |
+| **Phase 2**<br>*Q3 2027* | **Mutator Infrastructure & Light-Wallet SDK** | • Integrate Velum RPC queries into Mutator Sentinels (`--utxo-index` nodes).<br>• Launch Blind Prepaid Voucher (`$MTR`) payment channel for delegated proving.<br>• Release mobile light-wallet SDK (Android/iOS) supporting `<150 MB` RAM intent signing. |
 | **Phase 3**<br>*Q4 2027* | **`zUSD` Private Vaults & Incentivized Beta** | • Deploy over-collateralized `zUSD` time-locked UTXO vaults on Neptune testnet.<br>• Open incentivized liquidity mining and ZK-Solver stress-testing.<br>• Complete independent cryptographic and TASM circuit security audits. |
-| **Phase 4**<br>*Q1 2028* | **Velum Mainnet & Decentralized Solver Mesh** | • Launch Velum Mainnet on Neptune Cash with `NPT/zUSD` and `MRT/NPT` pools.<br>• Activate permissionless `$MRT` staking and slashing for Triton Forgers and ZK-Solvers.<br>• Enable automated `70/20/10` fee splitting and on-chain `$MRT` buy-and-burn. |
+| **Phase 4**<br>*Q1 2028* | **Velum Mainnet & Decentralized Solver Mesh** | • Launch Velum Mainnet on Neptune Cash with `NPT/zUSD` and `MTR/NPT` pools.<br>• Activate permissionless `$MTR` staking and slashing for Triton Forgers and ZK-Solvers.<br>• Enable automated `70/20/10` fee splitting and on-chain `$MTR` buy-and-burn. |
 
 ---
 
