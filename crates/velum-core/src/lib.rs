@@ -4,7 +4,10 @@ pub mod types;
 
 #[cfg(test)]
 mod tests {
-    use super::pool_type::{compute_fee_split, verify_pool_batch_transition};
+    use super::pool_type::{
+        compute_fee_split, verify_add_liquidity, verify_pool_batch_transition,
+        verify_remove_liquidity, MINIMUM_LIQUIDITY,
+    };
     use super::types::*;
 
     fn dummy_digest(seed: u64) -> Digest {
@@ -131,5 +134,98 @@ mod tests {
         .unwrap_err();
 
         assert_eq!(err, VelumCircuitError::NonUniformClearingPrice);
+    }
+
+    #[test]
+    fn test_genesis_add_liquidity_and_mint_lp() {
+        let empty_pool = ShieldedPoolState {
+            reserve_x: 0,
+            reserve_y: 0,
+            total_lp_shares: 0,
+            tier: PoolTier::Volatile,
+        };
+
+        // Deposit awal: 1.000.000 X dan 4.000.000 Y -> sqrt = 2.000.000
+        // User menerima 2.000.000 - 1.000 (MINIMUM_LIQUIDITY) = 1.999.000 LP shares
+        let expected_user_shares = 2_000_000 - MINIMUM_LIQUIDITY;
+        let deposit = LiquidityIntent {
+            intent_id: dummy_digest(3),
+            owner_commitment: dummy_digest(30),
+            amount_x: 1_000_000,
+            amount_y: 4_000_000,
+            lp_shares: expected_user_shares,
+            expiry_block: 600,
+        };
+
+        let initialized_pool = ShieldedPoolState {
+            reserve_x: 1_000_000,
+            reserve_y: 4_000_000,
+            total_lp_shares: 2_000_000,
+            tier: PoolTier::Volatile,
+        };
+
+        let minted = verify_add_liquidity(&empty_pool, &initialized_pool, &deposit, 550).unwrap();
+        assert_eq!(minted, expected_user_shares);
+    }
+
+    #[test]
+    fn test_reject_unbalanced_subsequent_deposit() {
+        let active_pool = ShieldedPoolState {
+            reserve_x: 1_000_000,
+            reserve_y: 2_000_000,
+            total_lp_shares: 1_414_213,
+            tier: PoolTier::Volatile,
+        };
+
+        // Rasio kolam 1:2, tetapi user menyetor 100.000 X dan 150.000 Y (tidak proporsional)
+        let bad_deposit = LiquidityIntent {
+            intent_id: dummy_digest(4),
+            owner_commitment: dummy_digest(40),
+            amount_x: 100_000,
+            amount_y: 150_000,
+            lp_shares: 141_421,
+            expiry_block: 600,
+        };
+
+        let next_pool = ShieldedPoolState {
+            reserve_x: 1_100_000,
+            reserve_y: 2_150_000,
+            total_lp_shares: 1_414_213 + 141_421,
+            tier: PoolTier::Volatile,
+        };
+
+        let err = verify_add_liquidity(&active_pool, &next_pool, &bad_deposit, 550).unwrap_err();
+        assert_eq!(err, VelumCircuitError::UnbalancedLiquidityRatio);
+    }
+
+    #[test]
+    fn test_valid_remove_liquidity_and_burn_lp() {
+        let active_pool = ShieldedPoolState {
+            reserve_x: 1_000_000,
+            reserve_y: 2_000_000,
+            total_lp_shares: 1_000_000,
+            tier: PoolTier::Volatile,
+        };
+
+        // LP membakar 25% total shares (250.000) -> berhak menarik 250.000 X dan 500.000 Y
+        let withdraw = LiquidityIntent {
+            intent_id: dummy_digest(5),
+            owner_commitment: dummy_digest(50),
+            amount_x: 250_000,
+            amount_y: 500_000,
+            lp_shares: 250_000,
+            expiry_block: 700,
+        };
+
+        let post_withdraw_pool = ShieldedPoolState {
+            reserve_x: 750_000,
+            reserve_y: 1_500_000,
+            total_lp_shares: 750_000,
+            tier: PoolTier::Volatile,
+        };
+
+        let (out_x, out_y) =
+            verify_remove_liquidity(&active_pool, &post_withdraw_pool, &withdraw, 650).unwrap();
+        assert_eq!((out_x, out_y), (250_000, 500_000));
     }
 }
