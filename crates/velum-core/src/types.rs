@@ -86,4 +86,7 @@ pub enum VelumCircuitError {
 
     #[error("Jumlah token LP yang dicetak atau dibakar tidak valid")]
     InvalidLpShareAmount,
+
+    #[error("Tidak ada intent yang memenuhi syarat eksekusi pada batch ini")]
+    NoExecutableIntentsInBatch,
 }
