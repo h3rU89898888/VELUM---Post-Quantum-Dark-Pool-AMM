@@ -1,5 +1,6 @@
 pub mod intent_lock;
 pub mod pool_type;
+pub mod solver;
 pub mod types;
 
 #[cfg(test)]
@@ -8,6 +9,7 @@ mod tests {
         compute_fee_split, verify_add_liquidity, verify_pool_batch_transition,
         verify_remove_liquidity, MINIMUM_LIQUIDITY,
     };
+    use super::solver::compute_batch_settlement;
     use super::types::*;
 
     fn dummy_digest(seed: u64) -> Digest {
@@ -145,8 +147,6 @@ mod tests {
             tier: PoolTier::Volatile,
         };
 
-        // Deposit awal: 1.000.000 X dan 4.000.000 Y -> sqrt = 2.000.000
-        // User menerima 2.000.000 - 1.000 (MINIMUM_LIQUIDITY) = 1.999.000 LP shares
         let expected_user_shares = 2_000_000 - MINIMUM_LIQUIDITY;
         let deposit = LiquidityIntent {
             intent_id: dummy_digest(3),
@@ -177,7 +177,6 @@ mod tests {
             tier: PoolTier::Volatile,
         };
 
-        // Rasio kolam 1:2, tetapi user menyetor 100.000 X dan 150.000 Y (tidak proporsional)
         let bad_deposit = LiquidityIntent {
             intent_id: dummy_digest(4),
             owner_commitment: dummy_digest(40),
@@ -207,7 +206,6 @@ mod tests {
             tier: PoolTier::Volatile,
         };
 
-        // LP membakar 25% total shares (250.000) -> berhak menarik 250.000 X dan 500.000 Y
         let withdraw = LiquidityIntent {
             intent_id: dummy_digest(5),
             owner_commitment: dummy_digest(50),
@@ -227,5 +225,63 @@ mod tests {
         let (out_x, out_y) =
             verify_remove_liquidity(&active_pool, &post_withdraw_pool, &withdraw, 650).unwrap();
         assert_eq!((out_x, out_y), (250_000, 500_000));
+    }
+
+    #[test]
+    fn test_solver_automatic_batch_clearing_and_slippage_filtering() {
+        let pool = ShieldedPoolState {
+            reserve_x: 1_000_000,
+            reserve_y: 1_000_000,
+            total_lp_shares: 1_000_000,
+            tier: PoolTier::Volatile,
+        };
+
+        let intent_1 = SwapIntent {
+            intent_id: dummy_digest(11),
+            owner_commitment: dummy_digest(110),
+            amount_in_x: 10_000,
+            min_amount_out_y: 9_500,
+            expiry_block: 500,
+            mtr_voucher_nullifier: dummy_digest(1100),
+        };
+
+        let intent_2 = SwapIntent {
+            intent_id: dummy_digest(12),
+            owner_commitment: dummy_digest(120),
+            amount_in_x: 20_000,
+            min_amount_out_y: 19_000,
+            expiry_block: 500,
+            mtr_voucher_nullifier: dummy_digest(1200),
+        };
+
+        let unrealistic_intent = SwapIntent {
+            intent_id: dummy_digest(13),
+            owner_commitment: dummy_digest(130),
+            amount_in_x: 50_000,
+            min_amount_out_y: 49_999,
+            expiry_block: 500,
+            mtr_voucher_nullifier: dummy_digest(1300),
+        };
+
+        let expired_intent = SwapIntent {
+            intent_id: dummy_digest(14),
+            owner_commitment: dummy_digest(140),
+            amount_in_x: 5_000,
+            min_amount_out_y: 4_000,
+            expiry_block: 400,
+            mtr_voucher_nullifier: dummy_digest(1400),
+        };
+
+        let settlement = compute_batch_settlement(
+            &pool,
+            &[intent_1, intent_2, unrealistic_intent, expired_intent],
+            450,
+        )
+        .unwrap();
+
+        assert_eq!(settlement.accepted_intents.len(), 2);
+        assert_eq!(settlement.rejected_intent_ids.len(), 2);
+        assert!(settlement.new_pool_state.reserve_x > pool.reserve_x);
+        assert!(settlement.new_pool_state.reserve_y < pool.reserve_y);
     }
 }
