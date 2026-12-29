@@ -1,12 +1,11 @@
-[package]
-name = "velum-core"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
+[workspace]
+resolver = "2"
+members = [
+    "crates/velum-core",
+]
 
-[dependencies]
-thiserror = "1.0"
-
-[[bench]]
-name = "batch_settlement_bench"
-harness = false
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Velum Post-Quantum Dark Pool AMM — Triton VM Circuit & Batch Clearing Core"
