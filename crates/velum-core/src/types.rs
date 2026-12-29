@@ -31,6 +31,14 @@ pub struct ShieldedPoolState {
     pub tier: PoolTier,
 }
 
+/// Bukti kriptografis Blind Prepaid Voucher ($MTR) untuk akses RPC & Solver anonim
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MtrVoucherProof {
+    pub nullifier: Digest,
+    pub commitment: Digest,
+    pub prepaid_credit_units: u64,
+}
+
 /// Intent pertukaran privat yang ditandatangani oleh Light Wallet pengguna
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SwapIntent {
@@ -39,6 +47,7 @@ pub struct SwapIntent {
     pub amount_in_x: u128,
     pub min_amount_out_y: u128,
     pub expiry_block: u64,
+    /// Hash bukti pembayaran Blind Prepaid Voucher ($MTR)
     pub mtr_voucher_nullifier: Digest,
 }
 
@@ -89,4 +98,10 @@ pub enum VelumCircuitError {
 
     #[error("Tidak ada intent yang memenuhi syarat eksekusi pada batch ini")]
     NoExecutableIntentsInBatch,
+
+    #[error("Nullifier voucher $MTR terdeteksi ganda (serangan replay ditolak)")]
+    DuplicateVoucherNullifier,
+
+    #[error("Bukti Blind Prepaid Voucher $MTR tidak valid atau saldo kredit nol")]
+    InvalidVoucherProof,
 }
