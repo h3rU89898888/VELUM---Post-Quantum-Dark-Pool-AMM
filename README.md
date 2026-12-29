@@ -6,6 +6,7 @@
 [![Network](https://img.shields.io/badge/Network-Neptune_Cash-blueviolet)](https://neptune.cash/)
 ![Proofs](https://img.shields.io/badge/ZK_Proof-Triton_VM_zk--STARKs-brightgreen)
 [![License](https://img.shields.io/badge/License-Apache_2.0-green)](LICENSE)
+[![Velum Core Rust CI](https://github.com)](https://github.com)
 
 ---
 
