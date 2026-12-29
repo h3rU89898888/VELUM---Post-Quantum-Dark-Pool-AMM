@@ -2,6 +2,7 @@ pub mod intent_lock;
 pub mod pool_type;
 pub mod solver;
 pub mod tasm_intent_lock;
+pub mod tasm_pool_type;
 pub mod types;
 
 #[cfg(test)]
@@ -17,6 +18,10 @@ mod tests {
     use super::tasm_intent_lock::{
         execute_tasm_intent_lock, IntentLockTasmPublicInput, TasmU128Limbs,
         INTENT_LOCK_TASM_SOURCE,
+    };
+    use super::tasm_pool_type::{
+        execute_tasm_add_liquidity, execute_tasm_pool_batch_swap, TasmU256Limbs,
+        POOL_TYPE_TASM_SOURCE,
     };
     use super::types::*;
 
@@ -373,7 +378,6 @@ mod tests {
             actual_amount_out_y: 24_000,
         };
 
-        // Case 1: Valid execution must match between Rust reference and TASM VM
         let rust_ok = verify_intent_lock(&intent, &valid_output, 900, 96_000, 100_000);
         let tasm_input_ok = IntentLockTasmPublicInput::from_intent_and_output(
             &intent,
@@ -386,7 +390,6 @@ mod tests {
         assert_eq!(rust_ok, tasm_ok);
         assert!(tasm_ok.is_ok());
 
-        // Case 2: Slippage violation must fail identically in both Rust and TASM
         let low_output = SettledIntentOutput {
             intent_id: dummy_digest(31),
             owner_commitment: dummy_digest(310),
@@ -403,7 +406,6 @@ mod tests {
         let tasm_slippage = execute_tasm_intent_lock(&tasm_input_slippage);
         assert_eq!(rust_slippage, tasm_slippage);
 
-        // Case 3: Expired block must fail identically in both Rust and TASM
         let rust_expired = verify_intent_lock(&intent, &valid_output, 1_001, 96_000, 100_000);
         let tasm_input_expired = IntentLockTasmPublicInput::from_intent_and_output(
             &intent,
@@ -414,5 +416,94 @@ mod tests {
         );
         let tasm_expired = execute_tasm_intent_lock(&tasm_input_expired);
         assert_eq!(rust_expired, tasm_expired);
+    }
+
+    #[test]
+    fn test_tasm_u256_widemul_and_pool_type_differential_equivalence() {
+        // Verify 8-limb u256 widemul handles reserves exceeding u64::MAX without overflow
+        let large_reserve_x = TasmU128Limbs::from_u128(1u128 << 80);
+        let large_reserve_y = TasmU128Limbs::from_u128(1u128 << 80);
+        let k_product = TasmU256Limbs::widemul_u128(large_reserve_x, large_reserve_y);
+        // 2^80 * 2^80 = 2^160 -> limb_5 (160 / 32 = 5) must equal 1
+        assert_eq!(k_product.0[5].value(), 1);
+        assert!(POOL_TYPE_TASM_SOURCE.contains("tasm_arithmetic_u256_lt"));
+
+        // Differential check: valid batch settlement must pass both Rust and TASM Pool Type Script
+        let pool = ShieldedPoolState {
+            reserve_x: 1_000_000,
+            reserve_y: 1_000_000,
+            total_lp_shares: 1_000_000,
+            tier: PoolTier::Volatile,
+        };
+        let intent = SwapIntent {
+            intent_id: dummy_digest(41),
+            owner_commitment: dummy_digest(410),
+            amount_in_x: 10_000,
+            min_amount_out_y: 9_500,
+            expiry_block: 800,
+            mtr_voucher_nullifier: dummy_digest(4100),
+        };
+        let settlement = compute_batch_settlement(&pool, &[intent], 750).unwrap();
+
+        let tasm_res = execute_tasm_pool_batch_swap(
+            &pool,
+            &settlement.new_pool_state,
+            &settlement.accepted_intents,
+            &settlement.settled_outputs,
+            750,
+        );
+        assert!(tasm_res.is_ok());
+
+        // Negative check: draining extra Y so k_new < k_old must halt both Rust and TASM
+        let insolvent_state = ShieldedPoolState {
+            reserve_x: settlement.new_pool_state.reserve_x,
+            reserve_y: settlement.new_pool_state.reserve_y - 500,
+            total_lp_shares: pool.total_lp_shares,
+            tier: PoolTier::Volatile,
+        };
+        let rust_err = verify_pool_batch_transition(
+            &pool,
+            &insolvent_state,
+            &settlement.accepted_intents,
+            &settlement.settled_outputs,
+            750,
+        )
+        .unwrap_err();
+        let tasm_err = execute_tasm_pool_batch_swap(
+            &pool,
+            &insolvent_state,
+            &settlement.accepted_intents,
+            &settlement.settled_outputs,
+            750,
+        )
+        .unwrap_err();
+        assert_eq!(rust_err, VelumCircuitError::ConstantProductInvariantViolated);
+        assert_eq!(rust_err, tasm_err);
+
+        // Differential check on genesis add_liquidity
+        let empty = ShieldedPoolState {
+            reserve_x: 0,
+            reserve_y: 0,
+            total_lp_shares: 0,
+            tier: PoolTier::Volatile,
+        };
+        let deposit = LiquidityIntent {
+            intent_id: dummy_digest(42),
+            owner_commitment: dummy_digest(420),
+            amount_x: 1_000_000,
+            amount_y: 1_000_000,
+            lp_shares: 1_000_000 - MINIMUM_LIQUIDITY,
+            expiry_block: 800,
+        };
+        let next = ShieldedPoolState {
+            reserve_x: 1_000_000,
+            reserve_y: 1_000_000,
+            total_lp_shares: 1_000_000,
+            tier: PoolTier::Volatile,
+        };
+        assert_eq!(
+            verify_add_liquidity(&empty, &next, &deposit, 750),
+            execute_tasm_add_liquidity(&empty, &next, &deposit, 750)
+        );
     }
 }
