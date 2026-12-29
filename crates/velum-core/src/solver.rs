@@ -72,83 +72,78 @@ pub fn compute_batch_settlement(
             pool.tier.fee_bps(),
         )?;
 
-        let mut next_active: Vec<SwapIntent> = Vec::with_capacity(active_intents.len());
-        let mut dropped_any = false;
+        // Cari intent yang gagal memenuhi batas slippage dengan selisih paling parah
+        let mut worst_violator_idx: Option<usize> = None;
+        let mut worst_deficit: u128 = 0;
 
-        for intent in &active_intents {
+        for (idx, intent) in active_intents.iter().enumerate() {
             let user_out_y = (intent.amount_in_x * amm_max_delta_y) / total_delta_x;
             if user_out_y < intent.min_amount_out_y {
-                rejected_ids.push(intent.intent_id);
-                dropped_any = true;
-            } else {
-                next_active.push(intent.clone());
+                let deficit = intent.min_amount_out_y - user_out_y;
+                if worst_violator_idx.is_none() || deficit > worst_deficit {
+                    worst_violator_idx = Some(idx);
+                    worst_deficit = deficit;
+                }
             }
         }
 
-        if !dropped_any {
-            // Hitung total output terdistribusi setelah pembulatan integer per pengguna
-            let mut actual_distributed_y: u128 = 0;
-            for intent in &next_active {
-                actual_distributed_y += (intent.amount_in_x * amm_max_delta_y) / total_delta_x;
+        // Buang satu intent terburuk terlebih dahulu lalu hitung ulang harga batch
+        if let Some(idx) = worst_violator_idx {
+            let removed = active_intents.remove(idx);
+            rejected_ids.push(removed.intent_id);
+            continue;
+        }
+
+        // Semua intent tersisa lolos! Selaraskan total_delta_y agar pembagian integer
+        // per pengguna tepat sama dengan total_delta_y tanpa sisa pembulatan
+        let mut candidate_y = amm_max_delta_y;
+        loop {
+            if candidate_y == 0 {
+                return Err(VelumCircuitError::InsufficientLiquidityOrZeroInput);
             }
 
-            // Sinkronkan payout akhir dengan rasio aktual (actual_distributed_y / total_delta_x)
-            let mut settled_outputs = Vec::with_capacity(next_active.len());
-            let mut final_distributed_y: u128 = 0;
-            for intent in &next_active {
-                let final_out = (intent.amount_in_x * actual_distributed_y) / total_delta_x;
-                if final_out < intent.min_amount_out_y {
-                    return Err(VelumCircuitError::SlippageExceeded {
-                        actual: final_out,
-                        minimum: intent.min_amount_out_y,
-                    });
-                }
-                final_distributed_y += final_out;
-                settled_outputs.push(SettledIntentOutput {
-                    intent_id: intent.intent_id,
-                    owner_commitment: intent.owner_commitment,
-                    actual_amount_out_y: final_out,
-                });
+            let mut sum_distributed: u128 = 0;
+            for intent in &active_intents {
+                sum_distributed += (intent.amount_in_x * candidate_y) / total_delta_x;
             }
 
-            // Pastikan total_delta_y sama persis dengan jumlah payout yang diterima pengguna
-            if final_distributed_y != actual_distributed_y {
-                // Gunakan harga unit exact jika selisih 1 wei muncul
-                settled_outputs.clear();
-                for intent in &next_active {
-                    let exact_out = (intent.amount_in_x * final_distributed_y) / total_delta_x;
-                    settled_outputs.push(SettledIntentOutput {
-                        intent_id: intent.intent_id,
-                        owner_commitment: intent.owner_commitment,
-                        actual_amount_out_y: exact_out,
-                    });
-                }
+            if sum_distributed == candidate_y {
+                break;
             }
+            candidate_y -= 1;
+        }
 
-            let new_pool_state = ShieldedPoolState {
-                reserve_x: pool.reserve_x + effective_delta_x,
-                reserve_y: pool.reserve_y - final_distributed_y,
-                total_lp_shares: pool.total_lp_shares,
-                tier: pool.tier,
-            };
-
-            verify_pool_batch_transition(
-                pool,
-                &new_pool_state,
-                &next_active,
-                &settled_outputs,
-                current_block,
-            )?;
-
-            return Ok(BatchSettlementResult {
-                new_pool_state,
-                accepted_intents: next_active,
-                settled_outputs,
-                rejected_intent_ids: rejected_ids,
-                fee_distribution: fee_split,
+        let mut settled_outputs = Vec::with_capacity(active_intents.len());
+        for intent in &active_intents {
+            let final_out = (intent.amount_in_x * candidate_y) / total_delta_x;
+            settled_outputs.push(SettledIntentOutput {
+                intent_id: intent.intent_id,
+                owner_commitment: intent.owner_commitment,
+                actual_amount_out_y: final_out,
             });
         }
 
-        active_intents = next_active;
+        let new_pool_state = ShieldedPoolState {
+            reserve_x: pool.reserve_x + effective_delta_x,
+            reserve_y: pool.reserve_y - candidate_y,
+            total_lp_shares: pool.total_lp_shares,
+            tier: pool.tier,
+        };
+
+        verify_pool_batch_transition(
+            pool,
+            &new_pool_state,
+            &active_intents,
+            &settled_outputs,
+            current_block,
+        )?;
+
+        return Ok(BatchSettlementResult {
+            new_pool_state,
+            accepted_intents: active_intents,
+            settled_outputs,
+            rejected_intent_ids: rejected_ids,
+            fee_distribution: fee_split,
+        });
     }
 }
