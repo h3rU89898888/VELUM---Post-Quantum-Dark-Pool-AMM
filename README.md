@@ -1,6 +1,6 @@
 # Velum — The Post-Quantum Dark Pool AMM
 
-> **An intent-based Automated Market Maker built natively on Neptune Cash that eliminates Maximal Extractable Value (MEV), shields liquidity pool reserves via recursive zk-STARK proofs, anchors ecosystem stability through `zUSD`, and delivers frictionless mobile light-wallet execution through the Mutator Infrastructure Program (`$MRT`).**
+> **An intent-based Automated Market Maker built natively on Neptune Cash that eliminates Maximal Extractable Value (MEV), shields liquidity pool reserves via recursive zk-STARK proofs, anchors ecosystem stability through `zUSD`, and delivers frictionless mobile light-wallet execution through the Mutator Infrastructure Program (`$MTR`).**
 
 ![Protocol](https://img.shields.io/badge/Protocol-v1.0-blue)
 [![Network](https://img.shields.io/badge/Network-Neptune_Cash-blueviolet)](https://neptune.cash/)
@@ -13,7 +13,7 @@
 
 Modern decentralized exchanges leak trade intents, wallet balances, and pre-quantum cryptographic keys (ECDSA) onto transparent public mempools—exposing traders to predatory MEV extraction and *"Harvest Now, Decrypt Later"* quantum threats.
 
-**Velum** (Latin for *"curtain"*) is an intent-based Dark Pool AMM built natively on **Neptune Cash**. By executing **Shielded Constant Product** math inside Neptune's **Mutator Set** and enforcing state invariants via **Triton VM (`TASM`)** smart contracts, Velum eliminates front-running and sandwich attacks at the cryptographic root. Heavy recursive `SingleProof` zk-STARK generation and UTXO indexing are delegated to **Triton Forgers** and **Mutator Sentinels** (`$MRT`), bringing institutional-grade dark pool privacy to mobile light wallets using under `150 MB` of RAM.
+**Velum** (Latin for *"curtain"*) is an intent-based Dark Pool AMM built natively on **Neptune Cash**. By executing **Shielded Constant Product** math inside Neptune's **Mutator Set** and enforcing state invariants via **Triton VM (`TASM`)** smart contracts, Velum eliminates front-running and sandwich attacks at the cryptographic root. Heavy recursive `SingleProof` zk-STARK generation and UTXO indexing are delegated to **Triton Forgers** and **Mutator Sentinels** (`$MTR`), bringing institutional-grade dark pool privacy to mobile light wallets using under `150 MB` of RAM.
 
 ---
 
@@ -32,7 +32,7 @@ Modern decentralized exchanges leak trade intents, wallet balances, and pre-quan
 ```mermaid
 flowchart TD
     Wallet["Mobile / Desktop Light Wallet - Under 150 MB RAM"] -->|"1. Encrypted State Sync"| Sentinel["Mutator Sentinel --utxo-index"]
-    Wallet -->|"2. Local Intent Signing and Blind MRT Voucher"| Solver["ZK-Solver Network - Blind Batch Matching"]
+    Wallet -->|"2. Local Intent Signing and Blind MTR Voucher"| Solver["ZK-Solver Network - Blind Batch Matching"]
     Solver -->|"3. Uniform Clearing Price Batch"| Forger["Triton Forger Worker Cluster"]
     Forger -->|"4. Recursive SingleProof zk-STARK"| TVM["Triton VM - Pool Type and Intent Lock Scripts"]
     TVM -->|"5. Post-Quantum UTXO Settlement"| Neptune["Neptune Cash L1"]
@@ -58,9 +58,9 @@ $$
 (X_{	ext{old}} + \Delta x \cdot (1 - \phi)) \cdot (Y_{	ext{old}} - \Delta y) \ge k = X_{	ext{old}} \cdot Y_{	ext{old}}
 $$
 
-- **Swap Fee (`φ`):** `0.30%` on volatile pairs (`NPT/zUSD`, `MRT/NPT`) and `0.05%` on stable pairs.
-- **Fee Distribution:** **70%** Liquidity Providers (compounded into shielded reserves) · **20%** ZK-Solvers & Triton Forgers · **10%** Protocol Treasury (`5%` security audits/grants, `5%` `$MRT` buy-and-burn).
-- **Asset Roles:** `$NPT` powers L1 gas and `zUSD` vault collateral; `$MRT` (`42,000,000` max supply) powers solver staking/slashing, fee rebates, and Blind Prepaid RPC Vouchers.
+- **Swap Fee (`φ`):** `0.30%` on volatile pairs (`NPT/zUSD`, `MTR/NPT`) and `0.05%` on stable pairs.
+- **Fee Distribution:** **70%** Liquidity Providers (compounded into shielded reserves) · **20%** ZK-Solvers & Triton Forgers · **10%** Protocol Treasury (`5%` security audits/grants, `5%` `$MTR` buy-and-burn).
+- **Asset Roles:** `$NPT` powers L1 gas and `zUSD` vault collateral; `$MTR` (`42,000,000` max supply) powers solver staking/slashing, fee rebates, and Blind Prepaid RPC Vouchers.
 
 ---
 
@@ -81,9 +81,9 @@ cargo test --workspace
 ## 🗺️ Roadmap
 
 - **Phase 1 (Q1–Q2 2027):** Triton VM TASM circuits, `SingleProof` batch benchmarks, and closed testnet.
-- **Phase 2 (Q3 2027):** Mutator Sentinel RPC integration, `$MRT` Blind Prepaid Vouchers, and mobile light-wallet SDK (`<150 MB` RAM).
+- **Phase 2 (Q3 2027):** Mutator Sentinel RPC integration, `$MTR` Blind Prepaid Vouchers, and mobile light-wallet SDK (`<150 MB` RAM).
 - **Phase 3 (Q4 2027):** `zUSD` private UTXO vaults, incentivized beta, and independent TASM circuit audits.
-- **Phase 4 (Q1 2028):** Velum Mainnet launch on Neptune Cash (`NPT/zUSD`, `MRT/NPT`) with permissionless solver staking.
+- **Phase 4 (Q1 2028):** Velum Mainnet launch on Neptune Cash (`NPT/zUSD`, `MTR/NPT`) with permissionless solver staking.
 
 ---
 
