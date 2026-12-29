@@ -11,7 +11,7 @@ const BPS_DENOMINATOR: u128 = 10_000;
 /// Standard `tasm-lib` 8-limb `u256` encoding on the Triton VM stack:
 /// `[limb_0 (LSB), ..., limb_7 (MSB)]`, each holding a 32-bit chunk.
 /// Used to verify `k_new >= k_old` without 128-bit overflow when multiplying `X * Y`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TasmU256Limbs(pub [BFieldElement; 8]);
 
 impl TasmU256Limbs {
