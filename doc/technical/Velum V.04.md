@@ -20,8 +20,8 @@ The approved application title is **The Post Quantum Dark Pool**. The title desc
 
 | Module | v0.4 capability |
 | --- | --- |
-| Multi-pool AMM | Simulated NPT/zUSD and MRT/zUSD liquidity pools |
-| Bidirectional swaps | NPT ↔ zUSD and MRT ↔ zUSD |
+| Multi-pool AMM | Simulated NPT/zUSD and MTR/zUSD liquidity pools |
+| Bidirectional swaps | NPT ↔ zUSD and MTR ↔ zUSD |
 | Private Intent Pool | Queue intents and mask details in a public-facing demonstration view |
 | Reserved balances | Reserve demo funds while an intent is queued |
 | Uniform Clearing Price | One simulated clearing price per pool for accepted orders in both directions |
@@ -33,14 +33,14 @@ The approved application title is **The Post Quantum Dark Pool**. The title desc
 
 ## 3. Initial Simulation Parameters
 
-| Parameter | NPT/zUSD | MRT/zUSD |
+| Parameter | NPT/zUSD | MTR/zUSD |
 | --- | ---: | ---: |
-| Base reserve | 10,000 NPT | 20,000 MRT |
+| Base reserve | 10,000 NPT | 20,000 MTR |
 | zUSD reserve | 100,000 zUSD | 40,000 zUSD |
-| Initial spot price | 10 zUSD/NPT | 2 zUSD/MRT |
+| Initial spot price | 10 zUSD/NPT | 2 zUSD/MTR |
 | Swap fee | 0.30% | 0.30% |
 
-Initial demo balances: **1,000 NPT**, **2,000 MRT**, and **10,000 zUSD**. All prices and balances are synthetic and are not live market data.
+Initial demo balances: **1,000 NPT**, **2,000 MTR**, and **10,000 zUSD**. All prices and balances are synthetic and are not live market data.
 
 ## 4. Run Locally
 
@@ -130,7 +130,7 @@ Folders beyond `app/` are proposed organizational targets and need not exist yet
 | --- | --- |
 | v0.1 | Initial dashboard and AMM simulator |
 | v0.2 | Private Intent Pool and batch processing |
-| v0.2.1 | MRT/zUSD bidirectional swap support |
+| v0.2.1 | MTR/zUSD bidirectional swap support |
 | v0.3 | Uniform Clearing Price Engine |
 | **v0.4** | **MEV Attack Simulator; approved prototype baseline** |
 
