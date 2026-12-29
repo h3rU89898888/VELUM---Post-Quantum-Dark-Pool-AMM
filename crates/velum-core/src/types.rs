@@ -1,19 +1,19 @@
 use thiserror::Error;
 
-/// Representasi digest kriptografis (simulasi BFieldElement[5] pada Triton VM)
+/// Cryptographic digest representation (simulating BFieldElement[5] on Triton VM)
 pub type Digest = [u64; 5];
 
-/// Jenis pasangan kolam likuiditas untuk menentukan besaran fee (phi)
+/// Liquidity pool pair tier determining the swap fee rate (phi)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PoolTier {
-    /// Pasangan volatil (misal: NPT/zUSD, MTR/NPT) -> fee 0.30% (30 bps)
+    /// Volatile pairs (e.g., NPT/zUSD, MTR/NPT) -> 0.30% fee (30 bps)
     Volatile,
-    /// Pasangan stabil -> fee 0.05% (5 bps)
+    /// Stable pairs -> 0.05% fee (5 bps)
     Stable,
 }
 
 impl PoolTier {
-    /// Mengembalikan fee dalam basis points (1 bps = 0.01%)
+    /// Returns the swap fee in basis points (1 bps = 0.01%)
     pub fn fee_bps(&self) -> u128 {
         match self {
             PoolTier::Volatile => 30, // 0.30%
@@ -22,7 +22,7 @@ impl PoolTier {
     }
 }
 
-/// Status cadangan kolam yang terenkripsi di dalam Mutator Set Neptune Cash
+/// Shielded pool reserve state stored inside the Neptune Cash Mutator Set
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ShieldedPoolState {
     pub reserve_x: u128,
@@ -31,7 +31,7 @@ pub struct ShieldedPoolState {
     pub tier: PoolTier,
 }
 
-/// Bukti kriptografis Blind Prepaid Voucher ($MTR) untuk akses RPC & Solver anonim
+/// Cryptographic proof for a $MTR Blind Prepaid Voucher used for anonymous RPC & solver access
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MtrVoucherProof {
     pub nullifier: Digest,
@@ -39,7 +39,7 @@ pub struct MtrVoucherProof {
     pub prepaid_credit_units: u64,
 }
 
-/// Intent pertukaran privat yang ditandatangani oleh Light Wallet pengguna
+/// Shielded swap intent signed by a user's Light Wallet
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SwapIntent {
     pub intent_id: Digest,
@@ -47,11 +47,11 @@ pub struct SwapIntent {
     pub amount_in_x: u128,
     pub min_amount_out_y: u128,
     pub expiry_block: u64,
-    /// Hash bukti pembayaran Blind Prepaid Voucher ($MTR)
+    /// Nullifier hash proving payment via a $MTR Blind Prepaid Voucher
     pub mtr_voucher_nullifier: Digest,
 }
 
-/// Hasil penyelesaian satu intent di dalam Uniform Clearing Price batch
+/// Settled output for a single intent within a Uniform Clearing Price batch
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SettledIntentOutput {
     pub intent_id: Digest,
@@ -59,7 +59,7 @@ pub struct SettledIntentOutput {
     pub actual_amount_out_y: u128,
 }
 
-/// Intent penyetoran atau penarikan likuiditas privat oleh Liquidity Provider (LP)
+/// Shielded deposit or withdrawal intent submitted by a Liquidity Provider (LP)
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LiquidityIntent {
     pub intent_id: Digest,
@@ -72,36 +72,36 @@ pub struct LiquidityIntent {
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum VelumCircuitError {
-    #[error("Intent telah kedaluwarsa pada blok {current_block} (batas: {expiry_block})")]
+    #[error("Intent expired at block {current_block} (expiry limit: {expiry_block})")]
     IntentExpired { current_block: u64, expiry_block: u64 },
 
-    #[error("Pelanggaran slippage: output {actual} lebih kecil dari minimum {minimum}")]
+    #[error("Slippage limit exceeded: actual output {actual} is below minimum {minimum}")]
     SlippageExceeded { actual: u128, minimum: u128 },
 
-    #[error("Pelanggaran Uniform Clearing Price: eksekusi harga tidak seragam antar-intent")]
+    #[error("Uniform Clearing Price violated: non-uniform execution rate across batch intents")]
     NonUniformClearingPrice,
 
-    #[error("Pelanggaran invarian Constant Product (k_new < k_old)")]
+    #[error("Constant Product invariant violated (k_new < k_old)")]
     ConstantProductInvariantViolated,
 
-    #[error("Likuiditas kolam tidak mencukupi atau input nol")]
+    #[error("Insufficient pool liquidity or zero input amount")]
     InsufficientLiquidityOrZeroInput,
 
-    #[error("Ketidakcocokan jumlah input/output batch")]
+    #[error("Batch input/output count or commitment mismatch")]
     BatchMismatch,
 
-    #[error("Rasio penyetoran likuiditas tidak proporsional dengan cadangan kolam")]
+    #[error("Liquidity deposit/withdrawal ratio is unbalanced relative to pool reserves")]
     UnbalancedLiquidityRatio,
 
-    #[error("Jumlah token LP yang dicetak atau dibakar tidak valid")]
+    #[error("Invalid LP share amount minted or burned")]
     InvalidLpShareAmount,
 
-    #[error("Tidak ada intent yang memenuhi syarat eksekusi pada batch ini")]
+    #[error("No executable intents satisfied clearing conditions in this batch")]
     NoExecutableIntentsInBatch,
 
-    #[error("Nullifier voucher $MTR terdeteksi ganda (serangan replay ditolak)")]
+    #[error("Duplicate $MTR voucher nullifier detected (replay attack rejected)")]
     DuplicateVoucherNullifier,
 
-    #[error("Bukti Blind Prepaid Voucher $MTR tidak valid atau saldo kredit nol")]
+    #[error("Invalid $MTR Blind Prepaid Voucher proof or zero credit balance")]
     InvalidVoucherProof,
 }
