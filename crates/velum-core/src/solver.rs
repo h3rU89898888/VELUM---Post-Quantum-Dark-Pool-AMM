@@ -72,18 +72,29 @@ pub fn compute_batch_settlement(
         }
 
         let total_delta_x: u128 = active_intents.iter().map(|i| i.amount_in_x).sum();
-        let (total_delta_y, effective_delta_x, fee_split) = compute_amm_output_y(
+        let (amm_max_delta_y, effective_delta_x, fee_split) = compute_amm_output_y(
             pool.reserve_x,
             pool.reserve_y,
             total_delta_x,
             pool.tier.fee_bps(),
         )?;
 
+        // Normalisasi Uniform Clearing Price agar habis dibagi total_delta_x tanpa sisa pembulatan
+        let clearing_price_per_unit = amm_max_delta_y;
+        let exact_total_delta_y = (clearing_price_per_unit / total_delta_x) * total_delta_x;
+
+        // Gunakan harga kliring eksak jika memungkinkan, atau tetap gunakan amm_max_delta_y
+        let target_batch_y = if exact_total_delta_y > 0 {
+            exact_total_delta_y
+        } else {
+            amm_max_delta_y
+        };
+
         let mut next_active: Vec<SwapIntent> = Vec::with_capacity(active_intents.len());
         let mut dropped_any = false;
 
         for intent in &active_intents {
-            let user_out_y = (intent.amount_in_x * total_delta_y) / total_delta_x;
+            let user_out_y = (intent.amount_in_x * target_batch_y) / total_delta_x;
             if user_out_y < intent.min_amount_out_y {
                 rejected_ids.push(intent.intent_id);
                 dropped_any = true;
@@ -97,7 +108,7 @@ pub fn compute_batch_settlement(
             let mut actual_distributed_y: u128 = 0;
 
             for intent in &next_active {
-                let user_out_y = (intent.amount_in_x * total_delta_y) / total_delta_x;
+                let user_out_y = (intent.amount_in_x * target_batch_y) / total_delta_x;
                 actual_distributed_y += user_out_y;
                 settled_outputs.push(SettledIntentOutput {
                     intent_id: intent.intent_id,
