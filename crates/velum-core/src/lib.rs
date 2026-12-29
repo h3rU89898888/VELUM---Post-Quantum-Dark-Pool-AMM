@@ -1,18 +1,23 @@
 pub mod intent_lock;
 pub mod pool_type;
 pub mod solver;
+pub mod tasm_intent_lock;
 pub mod types;
 
 #[cfg(test)]
 mod tests {
     use super::intent_lock::{
-        verify_batch_voucher_uniqueness, VoucherNullifierRegistry,
+        verify_batch_voucher_uniqueness, verify_intent_lock, VoucherNullifierRegistry,
     };
     use super::pool_type::{
         compute_fee_split, verify_add_liquidity, verify_pool_batch_transition,
         verify_remove_liquidity, MINIMUM_LIQUIDITY,
     };
     use super::solver::compute_batch_settlement;
+    use super::tasm_intent_lock::{
+        execute_tasm_intent_lock, IntentLockTasmPublicInput, TasmU128Limbs,
+        INTENT_LOCK_TASM_SOURCE,
+    };
     use super::types::*;
 
     fn dummy_digest(seed: u64) -> Digest {
@@ -302,11 +307,9 @@ mod tests {
             prepaid_credit_units: 100,
         };
 
-        // First consumption must succeed
         assert!(registry.verify_and_consume_voucher(&proof).is_ok());
         assert!(registry.is_spent(&nullifier));
 
-        // Second consumption (replay attack) must be rejected
         let replay_err = registry.verify_and_consume_voucher(&proof).unwrap_err();
         assert_eq!(replay_err, VelumCircuitError::DuplicateVoucherNullifier);
     }
@@ -335,5 +338,81 @@ mod tests {
 
         let err = verify_batch_voucher_uniqueness(&[intent_a, intent_b]).unwrap_err();
         assert_eq!(err, VelumCircuitError::DuplicateVoucherNullifier);
+    }
+
+    #[test]
+    fn test_tasm_u128_four_limb_roundtrip_encoding() {
+        let sample_values: [u128; 4] = [
+            0,
+            42_000_000,
+            u64::MAX as u128 + 123_456_789,
+            u128::MAX,
+        ];
+
+        for val in sample_values {
+            let limbs = TasmU128Limbs::from_u128(val);
+            assert_eq!(limbs.to_u128(), val);
+        }
+        assert!(INTENT_LOCK_TASM_SOURCE.contains("tasm_arithmetic_u128_safe_mul"));
+    }
+
+    #[test]
+    fn test_differential_rust_vs_tasm_intent_lock_equivalence() {
+        let intent = SwapIntent {
+            intent_id: dummy_digest(31),
+            owner_commitment: dummy_digest(310),
+            amount_in_x: 25_000,
+            min_amount_out_y: 23_750,
+            expiry_block: 1_000,
+            mtr_voucher_nullifier: dummy_digest(3100),
+        };
+
+        let valid_output = SettledIntentOutput {
+            intent_id: dummy_digest(31),
+            owner_commitment: dummy_digest(310),
+            actual_amount_out_y: 24_000,
+        };
+
+        // Case 1: Valid execution must match between Rust reference and TASM VM
+        let rust_ok = verify_intent_lock(&intent, &valid_output, 900, 96_000, 100_000);
+        let tasm_input_ok = IntentLockTasmPublicInput::from_intent_and_output(
+            &intent,
+            &valid_output,
+            900,
+            96_000,
+            100_000,
+        );
+        let tasm_ok = execute_tasm_intent_lock(&tasm_input_ok);
+        assert_eq!(rust_ok, tasm_ok);
+        assert!(tasm_ok.is_ok());
+
+        // Case 2: Slippage violation must fail identically in both Rust and TASM
+        let low_output = SettledIntentOutput {
+            intent_id: dummy_digest(31),
+            owner_commitment: dummy_digest(310),
+            actual_amount_out_y: 23_000,
+        };
+        let rust_slippage = verify_intent_lock(&intent, &low_output, 900, 92_000, 100_000);
+        let tasm_input_slippage = IntentLockTasmPublicInput::from_intent_and_output(
+            &intent,
+            &low_output,
+            900,
+            92_000,
+            100_000,
+        );
+        let tasm_slippage = execute_tasm_intent_lock(&tasm_input_slippage);
+        assert_eq!(rust_slippage, tasm_slippage);
+
+        // Case 3: Expired block must fail identically in both Rust and TASM
+        let rust_expired = verify_intent_lock(&intent, &valid_output, 1_001, 96_000, 100_000);
+        let tasm_input_expired = IntentLockTasmPublicInput::from_intent_and_output(
+            &intent,
+            &valid_output,
+            1_001,
+            96_000,
+            100_000,
+        );
+        let tasm_expired = execute_tasm_intent_lock(&tasm_input_expired);
+        assert_eq!(rust_expired, tasm_expired);
     }
 }
