@@ -5,7 +5,6 @@ use crate::types::{
 
 const BPS_DENOMINATOR: u128 = 10_000;
 
-/// Hasil lengkap komputasi ZK-Solver untuk satu batch transaksi
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BatchSettlementResult {
     pub new_pool_state: ShieldedPoolState,
@@ -15,8 +14,6 @@ pub struct BatchSettlementResult {
     pub fee_distribution: FeeDistribution,
 }
 
-/// Menghitung total output Y dari kolam AMM berdasarkan rumus Constant Product:
-/// delta_y = floor((Y_old * delta_x_net) / (X_old + delta_x_net))
 fn compute_amm_output_y(
     reserve_x: u128,
     reserve_y: u128,
@@ -25,7 +22,6 @@ fn compute_amm_output_y(
 ) -> Result<(u128, u128, FeeDistribution), VelumCircuitError> {
     let total_fee = (total_delta_x * fee_bps) / BPS_DENOMINATOR;
     let fee_split = compute_fee_split(total_fee);
-
     let effective_delta_x = total_delta_x - total_fee + fee_split.lp_compounded;
 
     let numerator = reserve_y
@@ -43,9 +39,6 @@ fn compute_amm_output_y(
     Ok((total_delta_y, effective_delta_x, fee_split))
 }
 
-/// Mesin Pencocokan ZK-Solver (Off-Chain Batch Matcher).
-/// Secara iteratif menyaring intent yang kedaluwarsa atau melanggar slippage
-/// hingga mencapai titik keseimbangan Uniform Clearing Price yang sah.
 pub fn compute_batch_settlement(
     pool: &ShieldedPoolState,
     pending_intents: &[SwapIntent],
@@ -79,22 +72,11 @@ pub fn compute_batch_settlement(
             pool.tier.fee_bps(),
         )?;
 
-        // Normalisasi Uniform Clearing Price agar habis dibagi total_delta_x tanpa sisa pembulatan
-        let clearing_price_per_unit = amm_max_delta_y;
-        let exact_total_delta_y = (clearing_price_per_unit / total_delta_x) * total_delta_x;
-
-        // Gunakan harga kliring eksak jika memungkinkan, atau tetap gunakan amm_max_delta_y
-        let target_batch_y = if exact_total_delta_y > 0 {
-            exact_total_delta_y
-        } else {
-            amm_max_delta_y
-        };
-
         let mut next_active: Vec<SwapIntent> = Vec::with_capacity(active_intents.len());
         let mut dropped_any = false;
 
         for intent in &active_intents {
-            let user_out_y = (intent.amount_in_x * target_batch_y) / total_delta_x;
+            let user_out_y = (intent.amount_in_x * amm_max_delta_y) / total_delta_x;
             if user_out_y < intent.min_amount_out_y {
                 rejected_ids.push(intent.intent_id);
                 dropped_any = true;
@@ -104,22 +86,48 @@ pub fn compute_batch_settlement(
         }
 
         if !dropped_any {
-            let mut settled_outputs = Vec::with_capacity(next_active.len());
+            // Hitung total output terdistribusi setelah pembulatan integer per pengguna
             let mut actual_distributed_y: u128 = 0;
-
             for intent in &next_active {
-                let user_out_y = (intent.amount_in_x * target_batch_y) / total_delta_x;
-                actual_distributed_y += user_out_y;
+                actual_distributed_y += (intent.amount_in_x * amm_max_delta_y) / total_delta_x;
+            }
+
+            // Sinkronkan payout akhir dengan rasio aktual (actual_distributed_y / total_delta_x)
+            let mut settled_outputs = Vec::with_capacity(next_active.len());
+            let mut final_distributed_y: u128 = 0;
+            for intent in &next_active {
+                let final_out = (intent.amount_in_x * actual_distributed_y) / total_delta_x;
+                if final_out < intent.min_amount_out_y {
+                    return Err(VelumCircuitError::SlippageExceeded {
+                        actual: final_out,
+                        minimum: intent.min_amount_out_y,
+                    });
+                }
+                final_distributed_y += final_out;
                 settled_outputs.push(SettledIntentOutput {
                     intent_id: intent.intent_id,
                     owner_commitment: intent.owner_commitment,
-                    actual_amount_out_y: user_out_y,
+                    actual_amount_out_y: final_out,
                 });
+            }
+
+            // Pastikan total_delta_y sama persis dengan jumlah payout yang diterima pengguna
+            if final_distributed_y != actual_distributed_y {
+                // Gunakan harga unit exact jika selisih 1 wei muncul
+                settled_outputs.clear();
+                for intent in &next_active {
+                    let exact_out = (intent.amount_in_x * final_distributed_y) / total_delta_x;
+                    settled_outputs.push(SettledIntentOutput {
+                        intent_id: intent.intent_id,
+                        owner_commitment: intent.owner_commitment,
+                        actual_amount_out_y: exact_out,
+                    });
+                }
             }
 
             let new_pool_state = ShieldedPoolState {
                 reserve_x: pool.reserve_x + effective_delta_x,
-                reserve_y: pool.reserve_y - actual_distributed_y,
+                reserve_y: pool.reserve_y - final_distributed_y,
                 total_lp_shares: pool.total_lp_shares,
                 tier: pool.tier,
             };
