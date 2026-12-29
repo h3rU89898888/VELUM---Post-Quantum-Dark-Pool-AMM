@@ -5,7 +5,7 @@ use crate::types::{
 
 const BPS_DENOMINATOR: u128 = 10_000;
 
-/// Hasil lengkap komputasi ZK-Solver untuk satu batch transaksi
+/// Complete output of the ZK-Solver batch settlement computation
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BatchSettlementResult {
     pub new_pool_state: ShieldedPoolState,
@@ -15,7 +15,7 @@ pub struct BatchSettlementResult {
     pub fee_distribution: FeeDistribution,
 }
 
-/// Menghitung total output Y maksimum dari kolam AMM berdasarkan rumus Constant Product:
+/// Computes the maximum Y output from the AMM pool using the Constant Product formula:
 /// delta_y = floor((Y_old * delta_x_net) / (X_old + delta_x_net))
 fn compute_amm_output_y(
     reserve_x: u128,
@@ -42,9 +42,9 @@ fn compute_amm_output_y(
     Ok((total_delta_y, effective_delta_x, fee_split))
 }
 
-/// Mesin Pencocokan ZK-Solver (Off-Chain Batch Matcher) dengan Greedy Worst-Price Eviction.
-/// Mengeliminasi satu per satu intent dengan tuntutan harga paling tidak realistis
-/// hingga seluruh intent tersisa memenuhi batas slippage pada Uniform Clearing Price.
+/// Off-Chain ZK-Solver Batch Matcher with Greedy Worst-Price Eviction.
+/// Iteratively evicts the single intent with the highest unmet price demand until all
+/// remaining intents satisfy their slippage floor at the Uniform Clearing Price.
 pub fn compute_batch_settlement(
     pool: &ShieldedPoolState,
     pending_intents: &[SwapIntent],
@@ -57,7 +57,7 @@ pub fn compute_batch_settlement(
     let mut active_intents: Vec<SwapIntent> = Vec::new();
     let mut rejected_ids: Vec<[u64; 5]> = Vec::new();
 
-    // Tahap 1: Saring intent bernilai nol atau yang sudah kedaluwarsa
+    // Stage 1: Filter out zero-amount or expired intents
     for intent in pending_intents {
         if intent.amount_in_x == 0 || current_block > intent.expiry_block {
             rejected_ids.push(intent.intent_id);
@@ -66,7 +66,7 @@ pub fn compute_batch_settlement(
         }
     }
 
-    // Tahap 2: Iterasi harga kliring seragam dengan eliminasi bertahap (greedy eviction)
+    // Stage 2: Converge on Uniform Clearing Price via greedy eviction
     loop {
         if active_intents.is_empty() {
             return Err(VelumCircuitError::NoExecutableIntentsInBatch);
@@ -80,7 +80,7 @@ pub fn compute_batch_settlement(
             pool.tier.fee_bps(),
         )?;
 
-        // Cari satu intent yang melanggar batas slippage dengan selisih (deficit) paling besar
+        // Identify the single intent violating slippage by the largest deficit
         let mut worst_violator_idx: Option<usize> = None;
         let mut worst_deficit: u128 = 0;
 
@@ -95,15 +95,15 @@ pub fn compute_batch_settlement(
             }
         }
 
-        // Buang satu intent terburuk terlebih dahulu lalu hitung ulang harga batch
+        // Evict the worst violator first and recompute the batch clearing price
         if let Some(idx) = worst_violator_idx {
             let removed = active_intents.remove(idx);
             rejected_ids.push(removed.intent_id);
             continue;
         }
 
-        // Selaraskan total_delta_y agar jumlah pembagian integer per pengguna
-        // tepat sama dengan total_delta_y (zero rounding dust mismatch)
+        // Align total_delta_y so the sum of integer-divided user payouts equals total_delta_y
+        // exactly (eliminating rounding dust mismatches)
         let mut candidate_y = amm_max_delta_y;
         loop {
             if candidate_y == 0 {
