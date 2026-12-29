@@ -5,6 +5,9 @@ pub mod types;
 
 #[cfg(test)]
 mod tests {
+    use super::intent_lock::{
+        verify_batch_voucher_uniqueness, VoucherNullifierRegistry,
+    };
     use super::pool_type::{
         compute_fee_split, verify_add_liquidity, verify_pool_batch_transition,
         verify_remove_liquidity, MINIMUM_LIQUIDITY,
@@ -283,5 +286,54 @@ mod tests {
         assert_eq!(settlement.rejected_intent_ids.len(), 2);
         assert!(settlement.new_pool_state.reserve_x > pool.reserve_x);
         assert!(settlement.new_pool_state.reserve_y < pool.reserve_y);
+    }
+
+    #[test]
+    fn test_mtr_voucher_registry_consumption_and_replay_rejection() {
+        let mut registry = VoucherNullifierRegistry::new();
+        let commitment = dummy_digest(777);
+        let nullifier = dummy_digest(888);
+
+        registry.register_minted_voucher(commitment);
+
+        let proof = MtrVoucherProof {
+            nullifier,
+            commitment,
+            prepaid_credit_units: 100,
+        };
+
+        // First consumption must succeed
+        assert!(registry.verify_and_consume_voucher(&proof).is_ok());
+        assert!(registry.is_spent(&nullifier));
+
+        // Second consumption (replay attack) must be rejected
+        let replay_err = registry.verify_and_consume_voucher(&proof).unwrap_err();
+        assert_eq!(replay_err, VelumCircuitError::DuplicateVoucherNullifier);
+    }
+
+    #[test]
+    fn test_reject_duplicate_mtr_voucher_within_same_batch() {
+        let shared_nullifier = dummy_digest(999);
+
+        let intent_a = SwapIntent {
+            intent_id: dummy_digest(21),
+            owner_commitment: dummy_digest(210),
+            amount_in_x: 5_000,
+            min_amount_out_y: 4_500,
+            expiry_block: 600,
+            mtr_voucher_nullifier: shared_nullifier,
+        };
+
+        let intent_b = SwapIntent {
+            intent_id: dummy_digest(22),
+            owner_commitment: dummy_digest(220),
+            amount_in_x: 7_000,
+            min_amount_out_y: 6_500,
+            expiry_block: 600,
+            mtr_voucher_nullifier: shared_nullifier,
+        };
+
+        let err = verify_batch_voucher_uniqueness(&[intent_a, intent_b]).unwrap_err();
+        assert_eq!(err, VelumCircuitError::DuplicateVoucherNullifier);
     }
 }
